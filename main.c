@@ -61,7 +61,7 @@ void prtmdl(const Model *model) {
         printf("\n\033[4mLAYER %zu\033[0m\n\033[35mWeights\033[0m:\n", i);
 
         if (prev_layer) for (size_t j = 0; j < layer; j++) {
-            for (size_t k = 0; k < prev_layer; k++) printf("%f ", weights[k]);
+            for (size_t k = 0; k < prev_layer; k++) printf("%.3f ", weights[k]);
             printf("\033[32m%zu\033[0m\n", j);
             weights += prev_layer;
         }

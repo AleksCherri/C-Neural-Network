@@ -8,9 +8,10 @@ typedef uint32_t ntype;
 typedef float    ptype;
 
 typedef enum {
-    GeLU  = 0,
-    ReLU  = 1,
-    ReLU2 = 2
+    GeLU = 0,
+    ReLU = 1,
+    RLU2 = 2,
+    Sigm = 3
 } ActType;
 
 typedef ptype (*ActFunc)(ptype x);

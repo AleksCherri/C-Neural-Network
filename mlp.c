@@ -20,16 +20,17 @@ static inline ptype relu2(ptype x) {
     return x > 0.0f ? x * x : 0.0f;
 }
 
-static inline ptype sigmoid(ptype x) {
+static inline ptype sigm(ptype x) {
     return 1.0f / (1.0f + expf(-x));
 }
 
 static ActFunc getAFunc(ActType type) {
     switch (type) {
-        case GeLU:  return gelu;
-        case ReLU:  return relu;
-        case ReLU2: return relu2;
-        default:    return NULL;
+        case GeLU: return gelu;
+        case ReLU: return relu;
+        case RLU2: return relu2;
+        case Sigm: return sigm;
+        default:   return NULL;
     }
 }
 
@@ -39,9 +40,13 @@ static inline ptype dAFunc(ActType type, ptype x) {
             const ptype s = 1.0f / (1.0f + expf(-1.702f * x));
             return s + 1.702f * x * s * (1.0f - s);
         }
-        case ReLU:  return x > 0.0f ? 1.0f : 0.0f;
-        case ReLU2: return x > 0.0f ? 2.0f * x : 0.0f;
-        default:    return 0.0f;
+        case ReLU: return x > 0.0f ? 1.0f : 0.0f;
+        case RLU2: return x > 0.0f ? 2.0f * x : 0.0f;
+        case Sigm: {
+            const ptype s = sigm(x);
+            return s * (1.0f - s);
+        }
+        default:   return 0.0f;
     }
 }
 
@@ -164,15 +169,15 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
     free(deltas);
 }
 
-void fit(
-    Model *model,
-    const ptype *inputs,
-    const ptype *labels,
-    const ptype learning_rate,
-    const size_t epochs
-) {
-    return;
-}
+// void fit(
+//     Model *model,
+//     const ptype *inputs,
+//     const ptype *labels,
+//     const ptype learning_rate,
+//     const size_t epochs
+// ) {
+//     return;
+// }
 
 // Utility functions
 
@@ -182,8 +187,8 @@ float *randArray(size_t size, float seed) {
     float *arr = malloc(size * sizeof(*arr));
     if (!arr) return NULL;
 
-    for (size_t i = 0; i < size; i++) arr[i] = (float)rand() / RAND_MAX;
-    //for (size_t i = 0; i < size; i++) arr[i] = 1.0f;
+    //for (size_t i = 0; i < size; i++) arr[i] = (float)rand() / RAND_MAX;
+    for (size_t i = 0; i < size; i++) arr[i] = 0.0f;
 
     return arr;
 }
@@ -269,7 +274,7 @@ Model *loadModel(const char *filename) {
 
     Model *model = allocModel(l_c, b_c, w_c); if (!model) goto fail;
 
-    if (type > ReLU2) {puts("ERROR: No afunc type"); goto fail;}
+    if (type > Sigm) {puts("ERROR: No afunc type"); goto fail;}
     model->a_type = (ActType)type;
     model->a_func = getAFunc(model->a_type);
 

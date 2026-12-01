@@ -181,18 +181,6 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
 
 // Utility functions
 
-float *randArray(size_t size, float seed) {
-    if (size == 0) return NULL;
-
-    float *arr = malloc(size * sizeof(*arr));
-    if (!arr) return NULL;
-
-    //for (size_t i = 0; i < size; i++) arr[i] = (float)rand() / RAND_MAX;
-    for (size_t i = 0; i < size; i++) arr[i] = 0.0f;
-
-    return arr;
-}
-
 void freeModel(Model *model) {
     if (!model) return;
     if (model->layers) free(model->layers);
@@ -206,7 +194,8 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
     Model *model = malloc(sizeof(Model)); if (!model) goto fail;
 
     model->layers = malloc(layer_count * sizeof(ntype));
-    model->params = randArray(b_c + w_c, 3.14f);
+    //model->params = randArray(b_c + w_c, 3.14f);
+    model->params = calloc(b_c + w_c, sizeof(ptype)); 
     model->buffer = malloc(b_c * sizeof(ptype));
     model->zbuffr = malloc(b_c * sizeof(ptype));
 
@@ -214,6 +203,12 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
         !model->layers || !model->params ||
         !model->buffer || !model->zbuffr
     ) goto fail;
+
+    for (size_t i = 0; i < model->w_c; i++) {
+        float val = (float) rand() / RAND_MAX;
+        model->params[i] = val;
+        printf("%.3f ", val);
+    }
 
     model->l_c = layer_count;
     model->b_c = b_c;

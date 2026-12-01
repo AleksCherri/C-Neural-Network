@@ -7,13 +7,13 @@
 #define RANDOM_SCALE 2.0f
 #define D_MODEL      4
 #define EXTENDING    4
-#define LEARNING     50000
+#define LEARNING     10000
 #define LEARN_RATE   0.001f
 
 #define PRINTING 1 // Prints input and output vectors
 #define LOADING  0 // Loads Model from file
 
-#define AFUNC Sigm
+#define AFUNC GeLU
 
 #if PRINTING
     #define PRT printf("\n\nInputs:\n");\
@@ -80,7 +80,7 @@ int main(void) {
     struct timespec t0, t1;
 
     ptype inputs[D_MODEL] = {0.1f,0.2f,0.3f,0.4f};
-    ptype labels[D_MODEL] = {0.1f,0.2f,0.3f,0.4f};
+    ptype labels[D_MODEL] = {1,2,3,4};
 
     clock_gettime(CLOCK_MONOTONIC, &t0);
     Model *model;
@@ -129,17 +129,16 @@ int main(void) {
     printf("\n\nMSE: %.3f\n", MSE(outputs, labels));
 
     prtout(model);
+    if (PRINTING) prtmdl(model);
 
     for (size_t i = 0; i < LEARNING; i++) {
         backProp(model, inputs, labels, LEARN_RATE);
-        //printf("MSE: %.3f\n", MSE(outputs, labels));
-        //prtout(model);
     }
     printf("MSE: %.3f\n", MSE(outputs, labels));
     prtout(model);
 
     //PRT
-    prtmdl(model);
+    if (PRINTING) prtmdl(model);
 
     clock_gettime(CLOCK_MONOTONIC, &t0);
     freeModel(model);

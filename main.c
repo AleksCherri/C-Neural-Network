@@ -5,14 +5,15 @@
 #include "mlp.h"
 
 #define RANDOM_SCALE 2.0f
-#define D_MODEL      8
+#define D_MODEL      4
 #define EXTENDING    4
 #define LEARNING     50000
+#define LEARN_RATE   0.001f
 
 #define PRINTING 1 // Prints input and output vectors
 #define LOADING  0 // Loads Model from file
 
-#define AFUNC GeLU
+#define AFUNC Sigm
 
 #if PRINTING
     #define PRT printf("\n\nInputs:\n");\
@@ -78,8 +79,8 @@ void prtmdl(const Model *model) {
 int main(void) {
     struct timespec t0, t1;
 
-    ptype inputs[D_MODEL] = {1,2,3,4,5,6,7,8};
-    ptype labels[D_MODEL] = {3,6,3,8,9,1,0,2};
+    ptype inputs[D_MODEL] = {0.1f,0.2f,0.3f,0.4f};
+    ptype labels[D_MODEL] = {0.1f,0.2f,0.3f,0.4f};
 
     clock_gettime(CLOCK_MONOTONIC, &t0);
     Model *model;
@@ -130,7 +131,7 @@ int main(void) {
     prtout(model);
 
     for (size_t i = 0; i < LEARNING; i++) {
-        backProp(model, inputs, labels, 0.0001);
+        backProp(model, inputs, labels, LEARN_RATE);
         //printf("MSE: %.3f\n", MSE(outputs, labels));
         //prtout(model);
     }

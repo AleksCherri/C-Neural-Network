@@ -6,20 +6,18 @@
 #include <time.h>
 #include "mlp.h"
 
+
 // Activation functions & related utilities
 
 static inline ptype gelu(ptype x) {
     return x / (1.0f + expf(-1.702f * x));
 }
-
 static inline ptype relu(ptype x) {
     return x > 0.0f ? x : 0.0f;
 }
-
 static inline ptype relu2(ptype x) {
     return x > 0.0f ? x * x : 0.0f;
 }
-
 static inline ptype sigm(ptype x) {
     return 1.0f / (1.0f + expf(-x));
 }
@@ -34,6 +32,7 @@ static ActFunc getAFunc(ActType type) {
     }
 }
 
+// Derivatives of activation functions
 static inline ptype dAFunc(ActType type, ptype x) {
     switch (type) {
         case GeLU: {
@@ -49,6 +48,7 @@ static inline ptype dAFunc(ActType type, ptype x) {
         default:   return 0.0f;
     }
 }
+
 
 // Main perceptron functions
 
@@ -168,6 +168,7 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
     free(deltas);
 }
 
+// Model Training function
 // void fit(
 //     Model *model,
 //     const ptype *inputs,
@@ -177,6 +178,7 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
 // ) {
 //     return;
 // }
+
 
 // Utility functions
 
@@ -193,11 +195,12 @@ void freeModel(Model *model) {
     free(model);
 }
 
+// Allocates memory for Model
 Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
     Model *model = malloc(sizeof(Model)); if (!model) goto fail;
 
     model->layers = malloc(layer_count * sizeof(ntype));
-    model->params = calloc(b_c + w_c, sizeof(ptype)); 
+    model->params = calloc(b_c + w_c, sizeof(ptype));
     model->buffer = malloc(b_c * sizeof(ptype));
     model->zbuffr = malloc(b_c * sizeof(ptype));
 
@@ -205,9 +208,6 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
         !model->layers || !model->params ||
         !model->buffer || !model->zbuffr
     ) goto fail;
-
-    for (size_t i = 0; i < w_c; i++) model->params[i] =
-        (float)rand() / (float)RAND_MAX;
 
     model->l_c = layer_count;
     model->b_c = b_c;
@@ -221,6 +221,7 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
     return NULL;
 }
 
+// Generates new model from scratch
 Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
     if (layer_count < 2) return NULL;
     size_t b_c = layers[layer_count - 1], w_c = 0;
@@ -235,6 +236,9 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
 
     Model *model = allocModel(layer_count, b_c, w_c); if (!model) goto fail;
 
+    for (size_t i = 0; i < w_c; i++) model->params[i] =
+        (float)rand() / (float)RAND_MAX;
+
     model->a_type = a_type;
     model->a_func = getAFunc(a_type);
     if (!model->a_func) goto fail;
@@ -248,6 +252,7 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
     return NULL;
 }
 
+// Loads model from binary file
 Model *loadModel(const char *filename) {
 
     FILE *file = fopen(filename, "rb");
@@ -297,6 +302,7 @@ Model *loadModel(const char *filename) {
     return NULL;
 }
 
+// Saves model to binary file
 int saveModel(const char *filename, const Model *model) {
     FILE *file = fopen(filename, "wb");
     if (!file) {raiseError("No file"); goto fail;}

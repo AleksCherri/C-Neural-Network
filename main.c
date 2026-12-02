@@ -10,7 +10,7 @@
 #define LEARN_RATE   0.001f
 
 #define PRINTING 1 // Prints input and output vectors
-#define LOADING  1 // Loads Model from file
+#define LOADING  0 // Loads Model from file
 #define SAVING   0
 
 #define AFUNC GeLU

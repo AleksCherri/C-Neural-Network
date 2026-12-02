@@ -110,10 +110,9 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
     const int D_MODEL = (int)model->layers[model->l_c - 1];
     const size_t ofs = model->b_c - model->layers[model->l_c - 1];
 
-    //ptype deltas[model->b_c];
     ptype *deltas = malloc(sizeof(ptype) * model->b_c);
     ptype *delout = deltas + ofs;
-    ptype *output = MLP(model, inputs); //model->buffer + ofs;
+    ptype *output = MLP(model, inputs);
     ptype *bufin = model->zbuffr + ofs;
 
 
@@ -181,6 +180,10 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
 
 // Utility functions
 
+static inline void raiseError(char *text) {
+    printf("\033[31mERROR: %s\033[0m\n", text);
+}
+
 void freeModel(Model *model) {
     if (!model) return;
     if (model->layers) free(model->layers);
@@ -194,7 +197,6 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
     Model *model = malloc(sizeof(Model)); if (!model) goto fail;
 
     model->layers = malloc(layer_count * sizeof(ntype));
-    //model->params = randArray(b_c + w_c, 3.14f);
     model->params = calloc(b_c + w_c, sizeof(ptype)); 
     model->buffer = malloc(b_c * sizeof(ptype));
     model->zbuffr = malloc(b_c * sizeof(ptype));
@@ -204,10 +206,8 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
         !model->buffer || !model->zbuffr
     ) goto fail;
 
-    for (size_t i = 0; i < w_c; i++) {
-        float val = (float) rand() / RAND_MAX;
-        model->params[i] = val;
-    }
+    for (size_t i = 0; i < w_c; i++) model->params[i] =
+        (float)rand() / (float)RAND_MAX;
 
     model->l_c = layer_count;
     model->b_c = b_c;
@@ -217,7 +217,7 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
 
     fail:
     freeModel(model);
-    printf("\nMEMORY ALLOCATION FAILED!\n");
+    raiseError("MEMORY ALLOCATION FAILED!");
     return NULL;
 }
 
@@ -244,14 +244,14 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
     return model;
 
     fail:
-    printf("\nFAILED TO GEN!\n");
+    raiseError("FAILED TO GEN!");
     return NULL;
 }
 
 Model *loadModel(const char *filename) {
 
     FILE *file = fopen(filename, "rb");
-    if (!file) {puts("ERROR: No file"); goto fail;}
+    if (!file) {raiseError("No file"); goto fail;}
 
     size_t l_c;
     size_t b_c;
@@ -264,11 +264,11 @@ Model *loadModel(const char *filename) {
         fread(&w_c, size, 1, file) != 1 ||
         fread(&b_c, size, 1, file) != 1 ||
         fread(&type, sizeof(type), 1, file) != 1
-    ) {puts("ERROR: No hyperparameters"); goto fail;}
+    ) {raiseError("No hyperparameters"); goto fail;}
 
     Model *model = allocModel(l_c, b_c, w_c); if (!model) goto fail;
 
-    if (type > Sigm) {puts("ERROR: No afunc type"); goto fail;}
+    if (type > Sigm) {raiseError("No afunc type"); goto fail;}
     model->a_type = (ActType)type;
     model->a_func = getAFunc(model->a_type);
 
@@ -280,26 +280,26 @@ Model *loadModel(const char *filename) {
     if (
         fread(model->layers, sizeof(ntype), model->l_c, file)
         != (size_t)model->l_c
-    ) {puts("ERROR: Layer count mismatch"); goto fail;}
+    ) {raiseError("Layer count mismatch"); goto fail;}
 
     size = model->b_c + model->w_c;
     if (
         fread(model->params, sizeof(ptype), size, file)
         != size
-    ) {puts("ERROR: Parameter count mismatch"); goto fail;}
+    ) {raiseError("Parameter count mismatch"); goto fail;}
 
     fclose(file);
     return model;
 
     fail:
     if (file) fclose(file);
-    printf("\nFAILED TO LOAD!\n");
+    raiseError("FAILED TO LOAD!");
     return NULL;
 }
 
 int saveModel(const char *filename, const Model *model) {
     FILE *file = fopen(filename, "wb");
-    if (!file) {puts("ERROR: No file"); goto fail;}
+    if (!file) {raiseError("No file"); goto fail;}
 
     uint32_t type = (uint32_t)model->a_type;
     
@@ -309,17 +309,17 @@ int saveModel(const char *filename, const Model *model) {
         fwrite(&model->w_c, size, 1, file) != 1 ||
         fwrite(&model->b_c, size, 1, file) != 1 ||
         fwrite(&type, sizeof(type), 1, file) != 1
-    ) {puts("ERROR: Cannot write hyperparameters"); goto fail;}
+    ) {raiseError("Cannot write hyperparameters"); goto fail;}
 
     if (model->l_c > 0) {
         if (fwrite(model->layers, sizeof(ntype), model->l_c, file)
-        != (size_t)model->l_c) {puts("ERROR: Layer count mismatch"); goto fail;}
+        != (size_t)model->l_c) {raiseError("Layer count mismatch"); goto fail;}
     }
 
     if (model->b_c > 0 && model->w_c > 0) {
         size_t p_c = model->b_c + model->w_c;
         if (fwrite(model->params, sizeof(ptype), p_c, file) != p_c)
-        {puts("ERROR: Parameter count mismatch"); goto fail;}
+        {raiseError("Parameter count mismatch"); goto fail;}
     }
 
     fclose(file);
@@ -327,6 +327,6 @@ int saveModel(const char *filename, const Model *model) {
 
     fail:
     if (file) fclose(file);
-    printf("\nFAILED TO SAVE!\n");
+    raiseError("FAILED TO SAVE!");
     return -1;
 }

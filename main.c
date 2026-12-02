@@ -4,14 +4,13 @@
 #include <time.h>
 #include "mlp.h"
 
-#define RANDOM_SCALE 2.0f
 #define D_MODEL      4
 #define EXTENDING    4
 #define LEARNING     10000
 #define LEARN_RATE   0.001f
 
 #define PRINTING 1 // Prints input and output vectors
-#define LOADING  0 // Loads Model from file
+#define LOADING  1 // Loads Model from file
 #define SAVING   0
 
 #define AFUNC GeLU

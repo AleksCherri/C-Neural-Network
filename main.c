@@ -12,6 +12,7 @@
 
 #define PRINTING 1 // Prints input and output vectors
 #define LOADING  0 // Loads Model from file
+#define SAVING   0
 
 #define AFUNC GeLU
 
@@ -97,7 +98,7 @@ int main(void) {
 
     printf("\nModel %s: %.3f ms", LOADING ? "load" : "gen", ms_between(&t0, &t1));
 
-    if (!LOADING) {
+    if (SAVING) {
         clock_gettime(CLOCK_MONOTONIC, &t0);
         if (saveModel("model.bin", model) != 0) return EXIT_FAILURE;
         clock_gettime(CLOCK_MONOTONIC, &t1);
@@ -134,7 +135,7 @@ int main(void) {
     for (size_t i = 0; i < LEARNING; i++) {
         backProp(model, inputs, labels, LEARN_RATE);
     }
-    printf("MSE: %.3f\n", MSE(outputs, labels));
+    printf("\nMSE: %.3f\n", MSE(outputs, labels));
     prtout(model);
 
     //PRT

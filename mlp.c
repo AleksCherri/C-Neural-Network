@@ -204,10 +204,9 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
         !model->buffer || !model->zbuffr
     ) goto fail;
 
-    for (size_t i = 0; i < model->w_c; i++) {
+    for (size_t i = 0; i < w_c; i++) {
         float val = (float) rand() / RAND_MAX;
         model->params[i] = val;
-        printf("%.3f ", val);
     }
 
     model->l_c = layer_count;

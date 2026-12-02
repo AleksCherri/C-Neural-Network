@@ -66,11 +66,7 @@ ptype *MLP(Model *model, const ptype *inputs) {
     ntype prev_layer;
 
     #pragma omp parallel for schedule(static)
-    for (size_t i = 0; i < layer; i++) {
-        ptype value = inputs[i] + bias[i];
-        bufz[i] = value;
-        buffer[i] = value;
-    }
+    for (size_t i = 0; i < layer; i++) buffer[i] = inputs[i];
 
     ptype *restrict buf_in = buffer;
 
@@ -104,7 +100,6 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
     if (!model) return;
 
     ptype *restrict params = model->params + model->w_c;
-    ptype *restrict buffer = model->buffer;
     ptype *restrict bias = model->params + model->w_c;
 
     const int D_MODEL = (int)model->layers[model->l_c - 1];
@@ -144,7 +139,7 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
 
     params = model->params;
     bias   = model->params + model->w_c + model->layers[0];
-    buffer = model->buffer;
+    ptype *restrict buffer = model->buffer;
     delout = deltas + model->layers[0];
 
     size_t prev_layer = model->layers[0];

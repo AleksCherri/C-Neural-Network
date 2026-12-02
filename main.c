@@ -86,7 +86,8 @@ int main(void) {
     Model *model;
     if (LOADING) model = loadModel("model.bin");
     else {
-        ntype layers[] = {D_MODEL, D_MODEL * EXTENDING, D_MODEL};
+        //ntype layers[] = {D_MODEL, D_MODEL * EXTENDING, D_MODEL};
+        ntype layers[] = {4,3,2,1};
         size_t layer_count = sizeof(layers) / sizeof(layers[0]);
 
         model = genModel(layers, layer_count, AFUNC);

@@ -45,7 +45,7 @@ static inline ptype dAFunc(ActType type, ptype x) {
             const ptype s = sigm(x);
             return s * (1.0f - s);
         }
-        default:   return 0.0f;
+        default: return 0.0f;
     }
 }
 
@@ -74,47 +74,45 @@ ptype *MLP(Model *model, const ptype *inputs) {
         prev_layer = layer;
         layer = model->layers[i];
 
-        bias += prev_layer;
         buffer += prev_layer;
         bufz += prev_layer;
 
-        #pragma omp parallel for schedule(static)
+        #pragma omp parallel for schedule(static) if(layer >= 64)
         for (size_t j = 0; j < layer; j++) {
             const ptype *restrict par = params + j * prev_layer;
             ptype value = bias[j];
-            for (size_t k = 0; k < prev_layer; k++) {
+            for (size_t k = 0; k < prev_layer; k++)
                 value += buf_in[k] * par[k];
-            }
             bufz[j] = value;
             buffer[j] = model->a_func(value);
         }
         buf_in += prev_layer;
         params += prev_layer * layer;
+        bias += layer;
     }
 
     return buffer;
 }
 
-// Backprogapation function
+// Backpropagation function
 void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptype learning_rate) {
     if (!model) return;
 
     ptype *restrict params = model->params + model->w_c;
-    ptype *restrict bias = model->params + model->w_c;
 
     const int D_MODEL = (int)model->layers[model->l_c - 1];
     const size_t ofs = model->b_c - model->layers[model->l_c - 1];
 
-    ptype *deltas = malloc(sizeof(ptype) * model->b_c);
+    ptype *deltas = malloc(sizeof(ptype) * model->b_c); // allocation will be moved to fit function
+    if (!deltas) return;
     ptype *delout = deltas + ofs;
     ptype *output = MLP(model, inputs);
     ptype *bufin = model->zbuffr + ofs;
 
 
     #pragma omp parallel for schedule(static)
-    for (int i = D_MODEL - 1; i >= 0; i--) {
+    for (int i = D_MODEL - 1; i >= 0; i--)
         delout[i] = (labels[i] - output[i]) * dAFunc(model->a_type, bufin[i]);
-    }
 
     int next_layer, layer = D_MODEL;
 
@@ -127,7 +125,7 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
         delout -= layer;
         bufin -= layer;
 
-        #pragma omp parallel for schedule(static)
+        #pragma omp parallel for schedule(static) if(layer >= 64)
         for (int j = layer - 1; j >= 0; j--) {
             ptype val = 0;
             const ptype *restrict par = params + j;
@@ -138,14 +136,14 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
     }
 
     params = model->params;
-    bias   = model->params + model->w_c + model->layers[0];
+    ptype *restrict bias = model->params + model->w_c;
     ptype *restrict buffer = model->buffer;
     delout = deltas + model->layers[0];
 
     size_t prev_layer = model->layers[0];
     for (size_t i = 1; i < model->l_c; i++) {
         const size_t cur_layer = model->layers[i];
-        #pragma omp parallel for schedule(static)
+        #pragma omp parallel for schedule(static) if(cur_layer >= 64)
         for (size_t j = 0; j < cur_layer; j++) {
             const ptype adj = delout[j] * learning_rate;
             bias[j] += adj;
@@ -159,18 +157,18 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
         delout += cur_layer;
         prev_layer = cur_layer;
     }
-
     free(deltas);
 }
 
 // Model Training function
 // void fit(
 //     Model *model,
-//     const ptype *inputs,
+//     const ptype *inputs, // or Dataset *data
 //     const ptype *labels,
 //     const ptype learning_rate,
 //     const size_t epochs
 // ) {
+//     ptype *deltas = malloc(sizeof(ptype) * model->b_c);
 //     return;
 // }
 
@@ -178,7 +176,7 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
 // Utility functions
 
 static inline void raiseError(char *text) {
-    printf("\033[31mERROR: %s\033[0m\n", text);
+    printf("\033[31m[ERROR]: %s\033[0m\n", text);
 }
 
 void freeModel(Model *model) {
@@ -191,11 +189,11 @@ void freeModel(Model *model) {
 }
 
 // Allocates memory for Model
-Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
+static Model *allocModel(size_t l_c, size_t w_c, size_t p_c, size_t b_c) {
     Model *model = malloc(sizeof(Model)); if (!model) goto fail;
 
-    model->layers = malloc(layer_count * sizeof(ntype));
-    model->params = calloc(b_c + w_c, sizeof(ptype));
+    model->layers = malloc(l_c * sizeof(ntype));
+    model->params = calloc(p_c, sizeof(ptype));
     model->buffer = malloc(b_c * sizeof(ptype));
     model->zbuffr = malloc(b_c * sizeof(ptype));
 
@@ -204,9 +202,10 @@ Model *allocModel(size_t layer_count, size_t b_c, size_t w_c) {
         !model->buffer || !model->zbuffr
     ) goto fail;
 
-    model->l_c = layer_count;
-    model->b_c = b_c;
+    model->l_c = l_c;
     model->w_c = w_c;
+    model->p_c = p_c;
+    model->b_c = b_c;
 
     return model;
 
@@ -221,6 +220,7 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
     if (layer_count < 2) return NULL;
     size_t b_c = layers[layer_count - 1], w_c = 0;
     size_t layer, next_layer;
+
     for (size_t i = 0; i < layer_count - 1; i++) {
         layer = layers[i];
         next_layer = layers[i + 1];
@@ -228,11 +228,21 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
         b_c += layer;
         w_c += (size_t)layer * next_layer;
     }
+    size_t p_c = w_c + b_c - layers[0];
 
-    Model *model = allocModel(layer_count, b_c, w_c); if (!model) goto fail;
+    Model *model = allocModel(layer_count, w_c, p_c, b_c); if (!model) goto fail;
 
-    for (size_t i = 0; i < w_c; i++) model->params[i] =
-        (float)rand() / (float)RAND_MAX;
+    layer = layers[0];
+    ptype *restrict params = model->params;
+    for (size_t i = 1; i < layer_count; i++) {
+        const size_t prev_layer = layer;
+        layer = layers[i];
+        float lim = sqrtf(6.0f / (float)(prev_layer + layer)) * 2.0f;
+        const size_t size = layer * prev_layer;
+        for (size_t j = 0; j < size; j++) params[j] =
+            ((float)rand() / (float)RAND_MAX - 0.5f) * lim;
+        params += size;
+    }
 
     model->a_type = a_type;
     model->a_func = getAFunc(a_type);
@@ -243,6 +253,7 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
     return model;
 
     fail:
+    freeModel(model);
     raiseError("FAILED TO GEN!");
     return NULL;
 }
@@ -250,42 +261,42 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
 // Loads model from binary file
 Model *loadModel(const char *filename) {
 
+    Model *model;
+
     FILE *file = fopen(filename, "rb");
     if (!file) {raiseError("No file"); goto fail;}
 
-    size_t l_c;
-    size_t b_c;
-    size_t w_c;
+    size_t l_c, w_c, p_c, b_c;
     uint32_t type;
 
     size_t size = sizeof(size_t);
     if (
         fread(&l_c, size, 1, file) != 1 ||
         fread(&w_c, size, 1, file) != 1 ||
+        fread(&p_c, size, 1, file) != 1 ||
         fread(&b_c, size, 1, file) != 1 ||
         fread(&type, sizeof(type), 1, file) != 1
     ) {raiseError("No hyperparameters"); goto fail;}
 
-    Model *model = allocModel(l_c, b_c, w_c); if (!model) goto fail;
+    if (
+        l_c <= 0 || b_c <= 0 ||
+        p_c <= 0 || w_c <= 0 || l_c > 1024
+    ) {raiseError("Counters are out of bounds"); goto fail;}
+
+    model = allocModel(l_c, w_c, p_c, b_c); if (!model) goto fail;
 
     if (type > Sigm) {raiseError("No afunc type"); goto fail;}
     model->a_type = (ActType)type;
     model->a_func = getAFunc(model->a_type);
 
     if (
-        model->l_c <= 0 || model->b_c <= 0 ||
-        model->w_c <= 0 || model->l_c > 1024
-    ) {printf("ERROR: Counters are out of bounds: %zu, %zu\n", model->l_c, model->w_c); goto fail;}
-
-    if (
         fread(model->layers, sizeof(ntype), model->l_c, file)
         != (size_t)model->l_c
     ) {raiseError("Layer count mismatch"); goto fail;}
 
-    size = model->b_c + model->w_c;
     if (
-        fread(model->params, sizeof(ptype), size, file)
-        != size
+        fread(model->params, sizeof(ptype), model->p_c, file)
+        != model->p_c
     ) {raiseError("Parameter count mismatch"); goto fail;}
 
     fclose(file);
@@ -293,12 +304,15 @@ Model *loadModel(const char *filename) {
 
     fail:
     if (file) fclose(file);
+    freeModel(model);
     raiseError("FAILED TO LOAD!");
     return NULL;
 }
 
 // Saves model to binary file
 int saveModel(const char *filename, const Model *model) {
+    if (!model) {raiseError("No model"); goto fail;}
+
     FILE *file = fopen(filename, "wb");
     if (!file) {raiseError("No file"); goto fail;}
 
@@ -308,6 +322,7 @@ int saveModel(const char *filename, const Model *model) {
     if (
         fwrite(&model->l_c, size, 1, file) != 1 ||
         fwrite(&model->w_c, size, 1, file) != 1 ||
+        fwrite(&model->p_c, size, 1, file) != 1 ||
         fwrite(&model->b_c, size, 1, file) != 1 ||
         fwrite(&type, sizeof(type), 1, file) != 1
     ) {raiseError("Cannot write hyperparameters"); goto fail;}
@@ -317,11 +332,8 @@ int saveModel(const char *filename, const Model *model) {
         != (size_t)model->l_c) {raiseError("Layer count mismatch"); goto fail;}
     }
 
-    if (model->b_c > 0 && model->w_c > 0) {
-        size_t p_c = model->b_c + model->w_c;
-        if (fwrite(model->params, sizeof(ptype), p_c, file) != p_c)
-        {raiseError("Parameter count mismatch"); goto fail;}
-    }
+    if (fwrite(model->params, sizeof(ptype), model->p_c, file) != model->p_c)
+    {raiseError("Parameter count mismatch"); goto fail;}
 
     fclose(file);
     return 0;

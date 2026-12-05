@@ -1,4 +1,4 @@
-#include <stddef.h>
+//#include <stddef.h>
 #include <stdint.h>
 
 #ifndef MLP_H
@@ -17,18 +17,18 @@ typedef enum {
 typedef ptype (*ActFunc)(ptype x);
 
 typedef struct {
+    size_t l_c;     /* Number of layers */
+    size_t w_c;     /* Number of weights */
+    size_t p_c;     /* Total number of parameters */
+    size_t b_c;     /* Number of nodes */
     ActType a_type; /* Index of activation function */
     ActFunc a_func; /* Activation function */
-    size_t l_c;     /* Number of layers */
     ntype *layers;  /* Layer structure */
-    size_t b_c;     /* Number of biases (nodes) */
-    size_t w_c;     /* Number of weights */
     ptype *params;  /* Parameters weights[w_c] + biases[b_c] */
     ptype *buffer;  /* Buffer of values post-activation */
-    ptype *zbuffr; /* Buffer of values pre-activation for backpropagation*/
+    ptype *zbuffr;  /* Buffer of values pre-activation for backpropagation*/
 } Model;
 
-float *randArray(size_t size, float seed);
 ptype *MLP(Model *model, const ptype *inputs);
 void   backProp(Model *model, const ptype *inputs, const ptype *labels, float learning_rate);
 void   freeModel(Model *model);

@@ -3,22 +3,21 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-#include <time.h>
 #include "mlp.h"
 
 
 // Activation functions & related utilities
 
-static inline ptype gelu(ptype x) {
+static inline float gelu(float x) {
     return x / (1.0f + expf(-1.702f * x));
 }
-static inline ptype relu(ptype x) {
+static inline float relu(float x) {
     return x > 0.0f ? x : 0.0f;
 }
-static inline ptype relu2(ptype x) {
+static inline float relu2(float x) {
     return x > 0.0f ? x * x : 0.0f;
 }
-static inline ptype sigm(ptype x) {
+static inline float sigm(float x) {
     return 1.0f / (1.0f + expf(-x));
 }
 
@@ -33,16 +32,16 @@ static ActFunc getAFunc(ActType type) {
 }
 
 // Derivatives of activation functions
-static inline ptype dAFunc(ActType type, ptype x) {
+static inline float dAFunc(ActType type, float x) {
     switch (type) {
         case GeLU: {
-            const ptype s = 1.0f / (1.0f + expf(-1.702f * x));
+            const float s = 1.0f / (1.0f + expf(-1.702f * x));
             return s + 1.702f * x * s * (1.0f - s);
         }
         case ReLU: return x > 0.0f ? 1.0f : 0.0f;
         case RLU2: return x > 0.0f ? 2.0f * x : 0.0f;
         case Sigm: {
-            const ptype s = sigm(x);
+            const float s = sigm(x);
             return s * (1.0f - s);
         }
         default: return 0.0f;
@@ -53,24 +52,24 @@ static inline ptype dAFunc(ActType type, ptype x) {
 // Main perceptron functions
 
 // Multilayered Perceptron Forward
-ptype *MLP(Model *model, const ptype *inputs) {
+float *MLP(Model *model, const float *inputs) {
     if (!model) return NULL;
 
-    const ptype *restrict params = model->params;
-    ptype *restrict buffer = model->buffer;
-    ptype *restrict bufz = model->zbuffr;
+    const float *restrict params = model->params;
+    float *restrict buffer = model->buffer;
+    float *restrict bufz = model->zbuffr;
 
-    const ptype *restrict bias = params + model->w_c;
+    const float *restrict bias = params + model->w_c;
 
-    ntype layer = model->layers[0];
-    ntype prev_layer;
+    uint16_t layer = model->layers[0];
+    uint16_t prev_layer;
 
     #pragma omp parallel for schedule(static)
-    for (size_t i = 0; i < layer; i++) buffer[i] = inputs[i];
+    for (uint32_t i = 0; i < layer; i++) buffer[i] = inputs[i];
 
-    ptype *restrict buf_in = buffer;
+    float *restrict buf_in = buffer;
 
-    for (size_t i = 1; i < model->l_c; i++) {
+    for (uint32_t i = 1; i < model->l_c; i++) {
         prev_layer = layer;
         layer = model->layers[i];
 
@@ -78,10 +77,10 @@ ptype *MLP(Model *model, const ptype *inputs) {
         bufz += prev_layer;
 
         #pragma omp parallel for schedule(static) if(layer >= 64)
-        for (size_t j = 0; j < layer; j++) {
-            const ptype *restrict par = params + j * prev_layer;
-            ptype value = bias[j];
-            for (size_t k = 0; k < prev_layer; k++)
+        for (uint32_t j = 0; j < layer; j++) {
+            const float *restrict par = params + j * prev_layer;
+            float value = bias[j];
+            for (uint32_t k = 0; k < prev_layer; k++)
                 value += buf_in[k] * par[k];
             bufz[j] = value;
             buffer[j] = model->a_func(value);
@@ -95,19 +94,19 @@ ptype *MLP(Model *model, const ptype *inputs) {
 }
 
 // Backpropagation function
-void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptype learning_rate) {
+void backProp(Model *model, const float *inputs, const float *labels, const float learning_rate) {
     if (!model) return;
 
-    ptype *restrict params = model->params + model->w_c;
+    float *restrict params = model->params + model->w_c;
 
     const int D_MODEL = (int)model->layers[model->l_c - 1];
-    const size_t ofs = model->b_c - model->layers[model->l_c - 1];
+    const uint32_t ofs = model->b_c - model->layers[model->l_c - 1];
 
-    ptype *deltas = malloc(sizeof(ptype) * model->b_c); // allocation will be moved to fit function
+    float *deltas = malloc(sizeof(float) * model->b_c); // allocation will be moved to fit function
     if (!deltas) return;
-    ptype *delout = deltas + ofs;
-    ptype *output = MLP(model, inputs);
-    ptype *bufin = model->zbuffr + ofs;
+    float *delout = deltas + ofs;
+    float *output = MLP(model, inputs);
+    float *bufin = model->zbuffr + ofs;
 
 
     #pragma omp parallel for schedule(static)
@@ -121,14 +120,14 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
         layer = (int)model->layers[i];
 
         params -= next_layer * layer;
-        ptype *delin = delout;
+        float *delin = delout;
         delout -= layer;
         bufin -= layer;
 
         #pragma omp parallel for schedule(static) if(layer >= 64)
         for (int j = layer - 1; j >= 0; j--) {
-            ptype val = 0;
-            const ptype *restrict par = params + j;
+            float val = 0;
+            const float *restrict par = params + j;
             for (int k = next_layer - 1; k >= 0; k--)
                 val += delin[k] * par[k * layer];
             delout[j] = val * dAFunc(model->a_type, bufin[j]);
@@ -136,19 +135,19 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
     }
 
     params = model->params;
-    ptype *restrict bias = model->params + model->w_c;
-    ptype *restrict buffer = model->buffer;
+    float *restrict bias = model->params + model->w_c;
+    float *restrict buffer = model->buffer;
     delout = deltas + model->layers[0];
 
-    size_t prev_layer = model->layers[0];
-    for (size_t i = 1; i < model->l_c; i++) {
-        const size_t cur_layer = model->layers[i];
+    uint32_t prev_layer = model->layers[0];
+    for (uint32_t i = 1; i < model->l_c; i++) {
+        const uint32_t cur_layer = model->layers[i];
         #pragma omp parallel for schedule(static) if(cur_layer >= 64)
-        for (size_t j = 0; j < cur_layer; j++) {
-            const ptype adj = delout[j] * learning_rate;
+        for (uint32_t j = 0; j < cur_layer; j++) {
+            const float adj = delout[j] * learning_rate;
             bias[j] += adj;
-            ptype *restrict par = params + j * prev_layer;
-            for (size_t k = 0; k < prev_layer; k++)
+            float *restrict par = params + j * prev_layer;
+            for (uint32_t k = 0; k < prev_layer; k++)
                 par[k] += adj * buffer[k];
         }
         params += prev_layer * cur_layer;
@@ -163,12 +162,12 @@ void backProp(Model *model, const ptype *inputs, const ptype *labels, const ptyp
 // Model Training function
 // void fit(
 //     Model *model,
-//     const ptype *inputs, // or Dataset *data
-//     const ptype *labels,
-//     const ptype learning_rate,
-//     const size_t epochs
+//     const float *inputs, // or Dataset *data
+//     const float *labels,
+//     const float learning_rate,
+//     const uint32_t epochs
 // ) {
-//     ptype *deltas = malloc(sizeof(ptype) * model->b_c);
+//     float *deltas = malloc(sizeof(float) * model->b_c);
 //     return;
 // }
 
@@ -189,13 +188,13 @@ void freeModel(Model *model) {
 }
 
 // Allocates memory for Model
-static Model *allocModel(size_t l_c, size_t w_c, size_t p_c, size_t b_c) {
+static Model *allocModel(uint32_t l_c, uint32_t w_c, uint32_t p_c, uint32_t b_c) {
     Model *model = malloc(sizeof(Model)); if (!model) goto fail;
 
-    model->layers = malloc(l_c * sizeof(ntype));
-    model->params = calloc(p_c, sizeof(ptype));
-    model->buffer = malloc(b_c * sizeof(ptype));
-    model->zbuffr = malloc(b_c * sizeof(ptype));
+    model->layers = malloc(l_c * sizeof(uint16_t));
+    model->params = calloc(p_c, sizeof(float));
+    model->buffer = malloc(b_c * sizeof(float));
+    model->zbuffr = malloc(b_c * sizeof(float));
 
     if (
         !model->layers || !model->params ||
@@ -216,30 +215,30 @@ static Model *allocModel(size_t l_c, size_t w_c, size_t p_c, size_t b_c) {
 }
 
 // Generates new model from scratch
-Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
+Model *genModel(const uint16_t *layers, uint32_t layer_count, ActType a_type) {
     if (layer_count < 2) return NULL;
-    size_t b_c = layers[layer_count - 1], w_c = 0;
-    size_t layer, next_layer;
+    uint32_t b_c = layers[layer_count - 1], w_c = 0;
+    uint32_t layer, next_layer;
 
-    for (size_t i = 0; i < layer_count - 1; i++) {
+    for (uint32_t i = 0; i < layer_count - 1; i++) {
         layer = layers[i];
         next_layer = layers[i + 1];
         if (layer == 0 || next_layer == 0) return NULL;
         b_c += layer;
-        w_c += (size_t)layer * next_layer;
+        w_c += (uint32_t)layer * next_layer;
     }
-    size_t p_c = w_c + b_c - layers[0];
+    uint32_t p_c = w_c + b_c - layers[0];
 
     Model *model = allocModel(layer_count, w_c, p_c, b_c); if (!model) goto fail;
 
     layer = layers[0];
-    ptype *restrict params = model->params;
-    for (size_t i = 1; i < layer_count; i++) {
-        const size_t prev_layer = layer;
+    float *restrict params = model->params;
+    for (uint32_t i = 1; i < layer_count; i++) {
+        const uint32_t prev_layer = layer;
         layer = layers[i];
         float lim = sqrtf(6.0f / (float)(prev_layer + layer)) * 2.0f;
-        const size_t size = layer * prev_layer;
-        for (size_t j = 0; j < size; j++) params[j] =
+        const uint32_t size = layer * prev_layer;
+        for (uint32_t j = 0; j < size; j++) params[j] =
             ((float)rand() / (float)RAND_MAX - 0.5f) * lim;
         params += size;
     }
@@ -248,7 +247,7 @@ Model *genModel(const ntype *layers, size_t layer_count, ActType a_type) {
     model->a_func = getAFunc(a_type);
     if (!model->a_func) goto fail;
 
-    memcpy(model->layers, layers, layer_count * sizeof(ntype));
+    memcpy(model->layers, layers, layer_count * sizeof(uint16_t));
 
     return model;
 
@@ -266,10 +265,10 @@ Model *loadModel(const char *filename) {
     FILE *file = fopen(filename, "rb");
     if (!file) {raiseError("No file"); goto fail;}
 
-    size_t l_c, w_c, p_c, b_c;
-    uint32_t type;
+    uint32_t l_c, w_c, p_c, b_c;
+    uint8_t type;
 
-    size_t size = sizeof(size_t);
+    uint8_t size = sizeof(uint32_t);
     if (
         fread(&l_c, size, 1, file) != 1 ||
         fread(&w_c, size, 1, file) != 1 ||
@@ -290,12 +289,12 @@ Model *loadModel(const char *filename) {
     model->a_func = getAFunc(model->a_type);
 
     if (
-        fread(model->layers, sizeof(ntype), model->l_c, file)
-        != (size_t)model->l_c
+        fread(model->layers, sizeof(uint16_t), model->l_c, file)
+        != (uint32_t)model->l_c
     ) {raiseError("Layer count mismatch"); goto fail;}
 
     if (
-        fread(model->params, sizeof(ptype), model->p_c, file)
+        fread(model->params, sizeof(float), model->p_c, file)
         != model->p_c
     ) {raiseError("Parameter count mismatch"); goto fail;}
 
@@ -316,9 +315,9 @@ int saveModel(const char *filename, const Model *model) {
     FILE *file = fopen(filename, "wb");
     if (!file) {raiseError("No file"); goto fail;}
 
-    uint32_t type = (uint32_t)model->a_type;
+    uint8_t type = (uint8_t)model->a_type;
     
-    size_t size = sizeof(size_t);
+    uint8_t size = sizeof(uint32_t);
     if (
         fwrite(&model->l_c, size, 1, file) != 1 ||
         fwrite(&model->w_c, size, 1, file) != 1 ||
@@ -328,11 +327,11 @@ int saveModel(const char *filename, const Model *model) {
     ) {raiseError("Cannot write hyperparameters"); goto fail;}
 
     if (model->l_c > 0) {
-        if (fwrite(model->layers, sizeof(ntype), model->l_c, file)
-        != (size_t)model->l_c) {raiseError("Layer count mismatch"); goto fail;}
+        if (fwrite(model->layers, sizeof(uint16_t), model->l_c, file)
+        != (uint32_t)model->l_c) {raiseError("Layer count mismatch"); goto fail;}
     }
 
-    if (fwrite(model->params, sizeof(ptype), model->p_c, file) != model->p_c)
+    if (fwrite(model->params, sizeof(float), model->p_c, file) != model->p_c)
     {raiseError("Parameter count mismatch"); goto fail;}
 
     fclose(file);

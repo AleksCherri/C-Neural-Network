@@ -1,5 +1,5 @@
 # C-Neural-Network
-Simple CPU-based Neural Network on C.
+Simple CPU-based Neural Network inference core API on C.
 
 ## How to build
 

@@ -14,17 +14,6 @@
 
 #define AFUNC GeLU
 
-#if PRINTING
-    #define PRT printf("\n\nInputs:\n");\
-    printf("\nParams:\n");\
-    for (uint32_t i = 0; i < model->p_c; i++) {\
-        printf("%.3f, ", model->params[i]);\
-    }\
-    for (uint32_t i = 0; i < model->layers[0]; i++) {\
-        printf("%.3f, ", inputs[i]);\
-    }
-#endif
-
 static double ms_between(const struct timespec *start, const struct timespec *end) {
     return (end->tv_sec - start->tv_sec) * 1000.0 +
     (end->tv_nsec - start->tv_nsec) / 1e6;
@@ -56,14 +45,14 @@ void prtmdl(const Model *model) {
         uint32_t prev_layer = layer;
         layer = model->layers[i];
 
-        printf("\n\033[4mLAYER %zu\033[0m\n\033[35mWeights\033[0m:\n", i);
+        printf("\n\033[4mLAYER %u\033[0m\n\033[35mWeights\033[0m:\n", i);
 
         for (uint32_t j = 0; j < layer; j++) {
             for (uint32_t k = 0; k < prev_layer; k++) {
                 const float val = weights[k];
                 printf("%s%.3f ", (val < 0.0f) ? "" : " ", val);
             }
-            printf("\033[32m%zu\033[0m\n", j);
+            printf("\033[32m%u\033[0m\n", j);
             weights += prev_layer;
         }
 
@@ -98,12 +87,11 @@ int main(void) {
 
     printf("\nModel %s: %.3f ms", LOADING ? "load" : "gen", ms_between(&t0, &t1));
 
-    printf("\nLayer count:  %zu", model->l_c);
-    printf("\nWeight count: %zu", model->w_c);
-    printf("\nBias count:   %zu", model->p_c - model->w_c);
-    printf("\nNodes count:  %zu", model->b_c);
+    printf("\nLayer count:  %u", model->l_c);
+    printf("\nWeight count: %u", model->w_c);
+    printf("\nBias count:   %u", model->p_c - model->w_c);
+    printf("\nNodes count:  %u", model->b_c);
 
-    //PRT
     if (PRINTING) {
         puts("\n\nInputs:");
         for (uint32_t i = 0; i < D_MODEL; i++) printf("%.3f ", inputs[i]);
